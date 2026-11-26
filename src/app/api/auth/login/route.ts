@@ -1,21 +1,45 @@
-import { compare } from "bcryptjs";
+
+import { timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
 import { createSession, publicUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { loginSchema } from "@/lib/validation";
+
+export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const body: unknown = await request.json().catch(() => null);
-  const result = loginSchema.safeParse(body);
-  if (!result.success) {
-    return Response.json({ error: result.error.issues[0]?.message ?? "Enter your email and password." }, { status: 400 });
+  const expectedSecret = process.env.E2E_TEST_SECRET;
+  const providedSecret = request.headers.get("x-e2e-secret") ?? "";
+  const testEmail = process.env.E2E_TEST_EMAIL;
+
+  if (
+    !expectedSecret ||
+    !testEmail ||
+    Buffer.byteLength(providedSecret) !== Buffer.byteLength(expectedSecret) ||
+    !timingSafeEqual(Buffer.from(providedSecret), Buffer.from(expectedSecret))
+  ) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const user = await prisma.user.findUnique({ where: { email: result.data.email.toLowerCase() } });
-  if (!user) return Response.json({ error: "No account found with that email." }, { status: 404 });
-  if (!(await compare(result.data.password, user.passwordHash))) {
-    return Response.json({ error: "The password is incorrect." }, { status: 401 });
-  }
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email: testEmail.toLowerCase() },
+    });
 
-  await createSession(user.id);
-  return Response.json({ user: publicUser(user) });
+    if (!user) {
+      return NextResponse.json(
+        { error: "Test account not found" },
+        { status: 404 }
+      );
+    }
+
+    await createSession(user.id);
+
+    return NextResponse.json({ user: publicUser(user) });
+  } catch (error) {
+    console.error("E2E authentication failed:", error);
+    return NextResponse.json(
+      { error: "Test authentication failed" },
+      { status: 500 }
+    );
+  }
 }

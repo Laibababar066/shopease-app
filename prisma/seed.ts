@@ -7,9 +7,9 @@ const prisma = new PrismaClient();
 async function main() {
   const passwordHash = await hash("ShopEaseTest123!", 10);
   await prisma.user.upsert({
-    where: { email: "test@shopease.local" },
+    where: { email: "test@example.com" },
     update: { name: "ShopEase Test User", passwordHash },
-    create: { name: "ShopEase Test User", email: "test@shopease.local", passwordHash },
+    create: { name: "ShopEase Test User", email: "test@example.com", passwordHash },
   });
 
   for (const product of products) {
